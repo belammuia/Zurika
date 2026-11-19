@@ -34,7 +34,11 @@ class PolicySerializer(serializers.ModelSerializer):
     insurer = serializers.PrimaryKeyRelatedField(
         queryset=Insurer.objects.all()
     )
-
+    insurer_name = serializers.CharField(
+        source="insurer.name",
+        read_only=True,
+    )
+    
     class Meta:
         model = Policy
         fields = [
