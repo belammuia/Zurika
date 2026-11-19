@@ -44,9 +44,15 @@ class GetProviderTests(TestCase):
             MpesaProvider,
         )
 
-    def test_bank_method_is_rejected_until_implemented(self):
+    @override_settings(BANK_PROVIDER="")
+    def test_bank_method_is_rejected_when_not_configured(self):
         with self.assertRaises(ProviderRejected):
             get_provider(Payout.Payment_Method.BANK)
+
+    @override_settings(BANK_PROVIDER="fake")
+    def test_bank_method_returns_a_provider_when_configured(self):
+        provider = get_provider(Payout.Payment_Method.BANK)
+        self.assertTrue(callable(provider.send))
 
     def test_unknown_method_is_rejected(self):
         with self.assertRaises(ProviderRejected):
