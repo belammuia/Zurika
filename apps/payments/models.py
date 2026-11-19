@@ -6,8 +6,6 @@ User = get_user_model()
 
 
 
-
-
 class BankBeneficiary(models.Model):
     class Currency(models.TextChoices):
         KES = "KES", "Kenyan Shilling"
@@ -26,28 +24,17 @@ class BankBeneficiary(models.Model):
     account_number = models.CharField(max_length=34)
     bank_name = models.CharField(max_length=100)
     bank_code = models.CharField(max_length=20)
-
     branch_name = models.CharField(max_length=100, blank=True)
     branch_code = models.CharField(max_length=20, blank=True)
-
     swift_code = models.CharField(max_length=11, blank=True)
     country_code = models.CharField(max_length=2, default="KE")
-
-    bank = models.ForeignKey(
-        "banks.Bank", 
-        on_delete=models.PROTECT, 
-        related_name="beneficiaries"
-    )
-
     currency = models.CharField(
         max_length=3,
         choices=Currency.choices,
         default=Currency.KES,
     )
-
     is_verified = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
-
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
