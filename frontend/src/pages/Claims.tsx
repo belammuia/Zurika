@@ -18,21 +18,21 @@ export default function Claims() {
     const matchesStatus = status === 'All' || claim.status === status;
     const matchesPriority = customer || priority === 'All' || claim.priority === priority;
     const matchesTeam = team === 'All' || claim.queue === team;
-    const matchesDate = date === 'All' || (date === 'October 2026' && claim.incidentDate.includes('Oct 2026')) || (date === 'September 2026' && claim.incidentDate.includes('Sep 2026'));
-    return matchesSearch && matchesStatus && matchesPriority && matchesTeam && matchesDate && (!customer || claim.claimant === 'Amina Patel');
+    const matchesDate = date === 'All' || (date === 'October 2026' && claim.incidentDate.includes('Oct')) || (date === 'September 2026' && claim.incidentDate.includes('Sep'));
+    return matchesSearch && matchesStatus && matchesPriority && matchesTeam && matchesDate;
   }), [claims, search, status, priority, team, date, customer]);
 
   function resetFilters() { setSearch(''); setStatus('All'); setPriority('All'); setTeam('All'); setDate('All'); }
 
   return <div className="page-wrap">
-    <PageHeader title={customer ? 'My Claims' : role === 'admin' ? 'All Claims' : 'Claims Queue'} subtitle={customer ? 'Search your claims and follow their progress, from submission to decision.' : 'Review automatically prioritised claims and their assigned teams.'} action={customer ? <Link to="/claims/new" className="btn-primary">＋ &nbsp; File a New Claim</Link> : <button className="btn-outline" type="button" onClick={() => window.alert('Queue export prepared in this local prototype.')}>⇩ &nbsp; Export queue</button>} />
+    <PageHeader title={customer ? 'My Claims' : role === 'admin' ? 'All Claims' : 'Claims Queue'} subtitle={customer ? 'Search your claims and follow their progress, from submission to decision.' : 'Review automatically prioritised claims and their assigned teams.'} action={customer ? <Link to="/claims/new" className="btn-primary">＋ &nbsp; File a New Claim</Link> : <button className="btn-outline" type="button" onClick={() => window.alert('Queue export is not available because this backend does not expose an export endpoint.')}>⇩ &nbsp; Export queue</button>} />
     <section className="panel queue-panel">
-      <div className="queue-summary"><div><h2>{customer ? 'All claims' : 'Open claims'}</h2><p>{customer ? '7 claims · 3 active · 1 awaiting documents' : `${visibleClaims.length} displayed · Sorted by priority, then oldest first`}</p></div></div>
+      <div className="queue-summary"><div><h2>{customer ? 'All claims' : 'Open claims'}</h2><p>{customer ? `${visibleClaims.length} claims` : `${visibleClaims.length} displayed · Sorted by priority, then oldest first`}</p></div></div>
       <div className="filter-bar">
         <label className="search-wrap"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={customer ? 'Search claim ID or vehicle' : 'Search claim ID or customer'} aria-label="Search claims" /></label>
-        <select className="filter-select" value={status} onChange={event => setStatus(event.target.value)}><option value="All">Status: All statuses</option>{(['Submitted', 'Under review', 'More info requested', 'Assessment', 'Approved', 'Rejected', 'Closed'] as ClaimStatus[]).map(value => <option key={value}>{value}</option>)}</select>
+        <select className="filter-select" value={status} onChange={event => setStatus(event.target.value)}><option value="All">Status: All statuses</option>{(['Submitted', 'Under review', 'More info requested', 'Approved', 'Rejected'] as ClaimStatus[]).map(value => <option key={value}>{value}</option>)}</select>
         {!customer && <select className="filter-select" value={priority} onChange={event => setPriority(event.target.value)}><option value="All">Priority: All</option><option>High</option><option>Medium</option><option>Low</option></select>}
-        {!customer && <select className="filter-select" value={team} onChange={event => setTeam(event.target.value)}><option value="All">Team: All teams</option><option>Injury/Theft</option><option>Major Damage</option><option>Minor Damage</option></select>}
+        {!customer && <select className="filter-select" value={team} onChange={event => setTeam(event.target.value)}><option value="All">Team: All teams</option><option>Fast-track</option><option>Claims Officer</option><option>Senior Officer</option><option>Fraud / Audit</option></select>}
         <select className="filter-select date-filter" value={date} onChange={event => setDate(event.target.value)}><option value="All">Date: All time</option><option>October 2026</option><option>September 2026</option></select>
         <button type="button" className="text-button" onClick={resetFilters}>Reset filters</button>
       </div>
@@ -45,7 +45,7 @@ export default function Claims() {
           {!visibleClaims.length && <tr><td colSpan={9} className="empty-row">No claims match your filters.</td></tr>}
         </tbody></table>}
       </div>
-      <div className="table-footer"><span>Showing {visibleClaims.length} of {customer ? '7' : '24'} claims · Amounts in KSh</span><div className="pagination"><button type="button" disabled>Previous</button><button type="button" className="selected">1</button><button type="button">2</button><button type="button">3</button><button type="button">Next</button></div></div>
+      <div className="table-footer"><span>Showing {visibleClaims.length} claims · Amounts in KSh</span><div className="pagination"><button type="button" disabled>Previous</button><button type="button" className="selected">1</button><button type="button">2</button><button type="button">3</button><button type="button">Next</button></div></div>
     </section>
     <p className="page-footnote">{customer ? 'Need to add evidence? Open a claim to see requested documents and officer comments.' : 'Priority and routed team are assigned automatically. Claims officers can reassign a claim with a recorded reason.'}</p>
   </div>;
