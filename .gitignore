@@ -18,4 +18,4 @@ celerybeat-schedule*
 *.cer
 
 
-/backups/
+/backups/frontend/tsconfig.tsbuildinfo
