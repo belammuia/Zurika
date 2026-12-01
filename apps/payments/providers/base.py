@@ -1,11 +1,20 @@
-class ProviderRejected(Exception):
-    """The provider definitely did not take the payment."""
+from abc import ABC,abstractmethod
+from apps.payments.domain import (
+    PaymentRequest, 
+    PaymentResponse,
+    ProviderRejected,
+    ProviderUncertain
+)
 
+class PaymentProvider(ABC):
+    support_status_check = False
+    @abstractmethod
+    def send(self, request:PaymentRequest) -> PaymentResponse:
+       """Send money.
 
-def normalize_phone(raw):
-    digits = "".join(ch for ch in str(raw) if ch.isdigit())
-    if len(digits) == 10 and digits.startswith("0"):
-        digits = "254" + digits[1:]
-    if not (len(digits) == 12 and digits.startswith("254")):
-        raise ProviderRejected("Invalid phone number")
-    return digits
+        Raise ProviderRejected if it was definitely not sent,
+        ProviderUncertain if it may have been.
+        """
+    def request_status_check(self, request: PaymentRequest):
+        """Optional return a query string or none"""
+        raise NotImplementedError

@@ -1,27 +1,20 @@
-
 import hmac
 import logging
 
 from django.conf import settings
-from django.db import transaction
 from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import Payout
-from ..services.payouts import settle_payout
+from ...models import Payout
+from ...services.payouts import mark_unknown, settle_payout
 
 logger = logging.getLogger(__name__)
 
 ACK = {"ResultCode": 0, "ResultDesc": "Accepted"}
 TIMEOUT_ACK = {"ResponseCode": "0", "ResponseDesc": "success"}
-
-UNRESOLVED_STATUSES = (
-    Payout.Status.PROCESSING,
-    Payout.Status.UNKNOWN,
-)
 
 
 class _MpesaCallback(APIView):
@@ -41,37 +34,13 @@ def _mark_unknown(provider_ref, reason):
         logger.warning("Callback received without a payout reference.")
         return
 
-    with transaction.atomic():
-        payout = (
-            Payout.objects.select_for_update()
-            .filter(provider_ref=provider_ref)
-            .first()
-        )
+    payout = Payout.objects.filter(provider_ref=provider_ref).only("pk").first()
+    if payout is None:
+        logger.warning("Callback for unknown payout reference %s", provider_ref)
+        return
 
-        if payout is None:
-            logger.warning(
-                "Callback for unknown payout reference %s",
-                provider_ref,
-            )
-            return
+    mark_unknown(payout.pk, reason) 
 
-        if payout.status not in UNRESOLVED_STATUSES:
-            logger.info(
-                "Ignoring timeout for payout %s with status %s",
-                payout.pk,
-                payout.status,
-            )
-            return
-
-        payout.status = Payout.Status.UNKNOWN
-        payout.failure_reason = str(reason)[:255]
-        payout.save(
-            update_fields=[
-                "status",
-                "failure_reason",
-                "updated_at",
-            ]
-        )
 
 
 def _result_parameters(result):
@@ -110,8 +79,7 @@ class MpesaResultView(_MpesaCallback):
             )
         except Payout.DoesNotExist:
             logger.warning(
-                "M-Pesa result for unknown payout reference %s",
-                ref,
+                "M-Pesa result for unknown payout reference %s", ref
             )
 
         return Response(ACK)
@@ -141,24 +109,17 @@ class MpesaStatusResultView(_MpesaCallback):
         query_ref = result.get("OriginatorConversationID")
 
         if not query_ref:
-            logger.warning(
-                "Status-query result callback has no query reference."
-            )
+            logger.warning("Status-query result callback has no query reference.")
             return Response(ACK)
 
-        payout = Payout.objects.filter(
-            status_query_ref=query_ref
-        ).first()
+        payout = Payout.objects.filter(status_query_ref=query_ref).first()
 
         if payout is None:
             logger.warning(
-                "Status-query result for unknown query reference %s",
-                query_ref,
+                "Status-query result for unknown query reference %s", query_ref
             )
             return Response(ACK)
-
-        # This is the status-query request's result code, not
-        # necessarily the original payment's result.
+        
         if str(result.get("ResultCode")) != "0":
             logger.warning(
                 "Status query for payout %s was inconclusive: %s",
@@ -172,17 +133,10 @@ class MpesaStatusResultView(_MpesaCallback):
             parameters.get("TransactionStatus", "")
         ).strip().lower()
 
-        # Only use these mappings after verifying the actual Daraja
-        # sandbox result values and payload structure.
         if transaction_status in {"completed", "complete", "success"}:
             settle_payout(payout.provider_ref, success=True)
 
-        elif transaction_status in {
-            "cancelled",
-            "canceled",
-            "declined",
-            "expired",
-        }:
+        elif transaction_status in {"cancelled", "canceled", "declined", "expired"}:
             settle_payout(
                 payout.provider_ref,
                 success=False,
@@ -190,7 +144,7 @@ class MpesaStatusResultView(_MpesaCallback):
             )
 
         else:
-            # Missing, pending, or unrecognised status: don't guess.
+
             _mark_unknown(
                 payout.provider_ref,
                 f"Status query inconclusive: {transaction_status or 'missing status'}",
@@ -207,19 +161,14 @@ class MpesaStatusTimeoutView(_MpesaCallback):
         query_ref = result.get("OriginatorConversationID")
 
         if not query_ref:
-            logger.warning(
-                "Status-query timeout callback has no query reference."
-            )
+            logger.warning("Status-query timeout callback has no query reference.")
             return Response(TIMEOUT_ACK)
 
-        payout = Payout.objects.filter(
-            status_query_ref=query_ref
-        ).first()
+        payout = Payout.objects.filter(status_query_ref=query_ref).first()
 
         if payout is None:
             logger.warning(
-                "Status-query timeout for unknown query reference %s",
-                query_ref,
+                "Status-query timeout for unknown query reference %s", query_ref
             )
         else:
             _mark_unknown(

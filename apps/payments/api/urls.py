@@ -1,11 +1,13 @@
 from django.urls import path
 
-from .views import (
+from .views.mpesa_view import (
     MpesaResultView,
     MpesaTimeoutView,
     MpesaStatusResultView,
     MpesaStatusTimeoutView,
 )
+
+from .views.fake_bank_view import FakeBankResultView
 
 urlpatterns = [
     path("mpesa/result/<str:secret>/", MpesaResultView.as_view()),
@@ -18,4 +20,9 @@ urlpatterns = [
         "mpesa/status-timeout/<str:secret>/",
         MpesaStatusTimeoutView.as_view(),
     ),
+
+    path(
+        "payouts/fake/result/",
+        FakeBankResultView.as_view(),
+    )
 ]

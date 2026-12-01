@@ -49,7 +49,6 @@ INSTALLED_APPS = [
     'apps.claims',
     'apps.policies',
     'apps.payments',
-    'apps.banks',
     "apps.insurers.apps.InsurersConfig",
 ]
 
@@ -213,4 +212,8 @@ MPESA_INITIATOR_PASSWORD = os.environ.get("MPESA_INITIATOR_PASSWORD")
 DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL"
 )
+
+
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
