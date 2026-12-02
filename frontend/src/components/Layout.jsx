@@ -1,56 +1,27 @@
-
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { roleLabels } from '../data/mock-data';
-import { useWorkspace } from '../App';
-import type { NavItem, UserRole } from '../types';
+import { useWorkspace } from '../context/useWorkspace';
+import { ROLES, isOfficerRole, roleLabels } from '../constants/roles';
 
-const navByRole: Record<UserRole, NavItem[]> = {
-  client: [
-    { label: 'Dashboard', path: '/', icon: '▦' },
-    { label: 'File a Claim', path: '/claims/new', icon: '⊕' },
-    { label: 'My Claims', path: '/claims', icon: '▤' },
-  ],
+const customerNav = [
+  { label: 'Dashboard', path: '/', icon: '▦' },
+  { label: 'File a Claim', path: '/claims/new', icon: '⊕' },
+  { label: 'My Claims', path: '/claims', icon: '▤' },
+];
 
-  claims_officer: [
-    { label: 'Dashboard', path: '/', icon: '▦' },
-    { label: 'Claims Queue', path: '/claims', icon: '▤' },
-    { label: 'Routing Rules', path: '/routing', icon: '⑂' },
-  ],
+// Claims Officers and Senior Claims Officers share one workspace.
+const officerNav = [
+  { label: 'Dashboard', path: '/', icon: '▦' },
+  { label: 'Claims Queue', path: '/claims', icon: '▤' },
+];
 
-  senior_officer: [
-    { label: 'Dashboard', path: '/', icon: '▦' },
-    { label: 'Claims Queue', path: '/claims', icon: '▤' },
-    { label: 'Approvals', path: '/reviews', icon: '✓' },
-    { label: 'Routing Rules', path: '/routing', icon: '⑂' },
-    { label: 'Payouts', path: '/payouts', icon: '↗' },
-    { label: 'Audit trail', path: '/audit', icon: '◷' },
-  ],
-
-  admin: [
-    { label: 'Dashboard', path: '/', icon: '▦' },
-    { label: 'Claims', path: '/claims', icon: '▤' },
-    { label: 'Approvals', path: '/reviews', icon: '✓' },
-    { label: 'Payouts', path: '/payouts', icon: '↗' },
-    { label: 'Insurers', path: '/insurers', icon: '▣' },
-    { label: 'Team & access', path: '/team', icon: '♙' },
-    { label: 'Audit trail', path: '/audit', icon: '◷' },
-  ],
-};
-
-function SideNavigation({ close }: { close?: () => void }) {
+function SideNavigation({ close }) {
   const { role, signOut } = useWorkspace();
 
-  const items = navByRole[role];
+  const items = isOfficerRole(role) ? officerNav : customerNav;
 
   const workspaceCaption =
-    role === 'client'
-      ? 'CUSTOMER PORTAL'
-      : role === 'admin'
-        ? 'ADMINISTRATION'
-        : role === 'senior_officer'
-          ? 'SENIOR OFFICER WORKSPACE'
-          : 'CLAIMS OFFICER WORKSPACE';
+    role === ROLES.CUSTOMER ? 'CUSTOMER PORTAL' : 'OFFICER WORKSPACE';
 
   return (
     <>
@@ -139,7 +110,7 @@ export default function Layout() {
         : path.startsWith('/claims/')
           ? 'Claim details'
           : path === '/claims'
-            ? role === 'client'
+            ? role === ROLES.CUSTOMER
               ? 'My Claims'
               : 'Claims Queue'
             : path.split('/')[1]

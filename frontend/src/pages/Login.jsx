@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useWorkspace } from '../App';
-import { login } from '../api';
+import { useWorkspace } from '../context/useWorkspace';
+import { clearSession, login } from '../api';
+import { isSupportedRole } from '../constants/roles';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -10,18 +11,22 @@ export default function Login() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const { setRole, setUser, refreshClaims } = useWorkspace();
+  const { setUser, refreshClaims } = useWorkspace();
 
-  async function signIn(event: FormEvent) {
+  async function signIn(event) {
     event.preventDefault();
     setNotice('');
     if (!email.trim() || !password) { setNotice('Enter your email address and password to continue.'); return; }
     setBusy(true);
     try {
       const user = await login(email.trim(), password);
-      setRole(user.role);
+      if (!isSupportedRole(user.role)) {
+        clearSession();
+        setNotice('This account type cannot sign in to the Zurika claims workspace.');
+        return;
+      }
       setUser(user);
-      try { await refreshClaims(); } catch { /* Dashboard reports data loading errors. */ }
+      try { await refreshClaims(user.role); } catch { /* Dashboard reports data loading errors. */ }
       navigate('/', { replace: true });
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Unable to sign in. Check your details and try again.');

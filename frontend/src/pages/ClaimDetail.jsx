@@ -1,9 +1,8 @@
-
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useWorkspace } from '../App';
-import { money } from '../data/mock-data';
-import type { ClaimStatus, ClaimRecord } from '../types';
+import { useWorkspace } from '../context/useWorkspace';
+import { ROLES } from '../constants/roles';
+import { formatPayoutStatus, money } from '../utils/format';
 import { reviewClaim } from '../api';
 import { PriorityPill, StatusPill, Toast } from '../components/ui';
 
@@ -11,10 +10,12 @@ export default function ClaimDetail() {
   const { id } = useParams();
   const { role, claims, refreshClaims } = useWorkspace();
   const claim = claims.find(record => record.id === id);
-  const customer = role === 'client';
+  const customer = role === ROLES.CUSTOMER;
 
   const [comment, setComment] = useState('');
   const [toast, setToast] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [decisionRecorded, setDecisionRecorded] = useState(false);
 
   if (!claim) {
     return (
@@ -27,41 +28,50 @@ export default function ClaimDetail() {
     );
   }
 
-  const currentClaim = claim;
+  // decision: 'approved' | 'rejected'
+  async function decide(decision) {
+    if (busy) return;
 
-  async function updateClaim(status: ClaimStatus) {
     if (!comment.trim()) {
       setToast('Add an officer comment before recording this decision.');
       return;
     }
 
-    if (
-      !currentClaim.backendId ||
-      (status !== 'Approved' && status !== 'Rejected')
-    ) {
-      setToast('This action is not available through the current backend API.');
+    if (!claim.backendId) {
+      setToast('This action is not available for this claim.');
       return;
     }
 
-    if (currentClaim.canDecide === false) {
+    if (claim.canDecide === false) {
       setToast('You are not authorised to make a decision on this claim.');
       return;
     }
 
-    try {
-      await reviewClaim(
-        currentClaim.backendId,
-        status === 'Approved' ? 'approved' : 'rejected',
-        comment.trim()
-      );
+    setBusy(true);
 
-      await refreshClaims();
-      setToast(`Claim ${currentClaim.backendId} updated successfully.`);
-      setComment('');
+    try {
+      await reviewClaim(claim.backendId, decision, comment.trim());
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Unable to update this claim.');
+      setBusy(false);
+      return;
+    }
+
+    setComment('');
+    setDecisionRecorded(true);
+
+    // Re-fetch from the API so the status shown below is the server's, not a guess.
+    try {
+      await refreshClaims();
+      setToast(`Claim ${claim.id} ${decision}.`);
+    } catch {
+      setToast('Decision recorded, but the latest status could not be loaded. Reload the page to see it.');
+    } finally {
+      setBusy(false);
     }
   }
+
+  const decided = claim.status === 'Approved' || claim.status === 'Rejected';
 
   return (
     <div className="page-wrap">
@@ -145,7 +155,7 @@ export default function ClaimDetail() {
                 />
                 <DetailField label="Assigned officer" value={claim.officer} />
                 <DetailField label="Decision source" value={claim.decisionSource || 'Not decided'} />
-                <DetailField label="Payout status" value={claim.payoutStatus || 'Not available'} />
+                <DetailField label="Payout status" value={formatPayoutStatus(claim.payoutStatus)} />
               </div>
             </section>
 
@@ -186,42 +196,60 @@ export default function ClaimDetail() {
                 Assigned to {claim.officer}
               </p>
 
-              <label className="field action-comment">
-                <span>Officer comment <b>*</b></span>
-                <textarea
-                  rows={4}
-                  value={comment}
-                  onChange={event => setComment(event.target.value)}
-                  placeholder="Add a comment explaining your decision."
-                />
-              </label>
-
-              <p className="field-hint">
-                Comments are submitted with your decision.
-              </p>
+              {decisionRecorded && decided && (
+                <div className="notice notice-info" role="status">
+                  <span className="notice-icon">✓</span>
+                  <div>
+                    <strong>Claim {claim.id} is now {claim.status}</strong>
+                    {claim.status === 'Approved' && (
+                      <p>Payout status: {formatPayoutStatus(claim.payoutStatus)}</p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {claim.canDecide === false ? (
                 <p className="field-hint">
-                  You cannot decide this claim with your current assignment or claim status.
+                  {decided
+                    ? `This claim has been ${claim.status.toLowerCase()}.`
+                    : 'You cannot decide this claim with your current assignment or claim status.'}
                 </p>
               ) : (
-                <div className="action-pair">
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => updateClaim('Approved')}
-                  >
-                    ✓ &nbsp; Approve
-                  </button>
+                <>
+                  <label className="field action-comment">
+                    <span>Officer comment <b>*</b></span>
+                    <textarea
+                      rows={4}
+                      value={comment}
+                      onChange={event => setComment(event.target.value)}
+                      placeholder="Add a comment explaining your decision."
+                    />
+                  </label>
 
-                  <button
-                    type="button"
-                    className="btn-danger"
-                    onClick={() => updateClaim('Rejected')}
-                  >
-                    × &nbsp; Reject
-                  </button>
-                </div>
+                  <p className="field-hint">
+                    Comments are submitted with your decision.
+                  </p>
+
+                  <div className="action-pair">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={busy}
+                      onClick={() => decide('approved')}
+                    >
+                      ✓ &nbsp; Approve
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      disabled={busy}
+                      onClick={() => decide('rejected')}
+                    >
+                      × &nbsp; Reject
+                    </button>
+                  </div>
+                </>
               )}
 
               <p className="action-footnote">
@@ -237,13 +265,7 @@ export default function ClaimDetail() {
   );
 }
 
-function DetailField({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function DetailField({ label, value }) {
   return (
     <div>
       <span className="detail-label">{label}</span>
@@ -252,7 +274,7 @@ function DetailField({
   );
 }
 
-function EvidencePanel({ claim }: { claim: ClaimRecord }) {
+function EvidencePanel({ claim }) {
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -282,7 +304,7 @@ function EvidencePanel({ claim }: { claim: ClaimRecord }) {
   );
 }
 
-function ProgressPanel({ claim }: { claim: ClaimRecord }) {
+function ProgressPanel({ claim }) {
   return (
     <section className="panel">
       <h2 className="panel-title">Claim status</h2>

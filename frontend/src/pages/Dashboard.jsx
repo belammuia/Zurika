@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { useWorkspace } from '../App';
-import { money } from '../data/mock-data';
+import { useWorkspace } from '../context/useWorkspace';
+import { ROLES } from '../constants/roles';
+import { money } from '../utils/format';
 import { ClaimTable, PageHeader, PriorityPill, StatusPill } from '../components/ui';
 
-function Metric({ label, value, foot, icon }: { label: string; value: string; foot: string; icon: string }) {
+function Metric({ label, value, foot, icon }) {
   return <article className="metric-card"><div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div><div className="metric-value">{value}</div><div className="metric-foot">{foot}</div></article>;
 }
 
@@ -14,7 +15,7 @@ export default function Dashboard() {
   const pendingDocs = claims.filter(claim => claim.status === 'More info requested');
   const highPriority = claims.filter(claim => claim.priority === 'High');
   const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'there';
-  const customer = role === 'client';
+  const customer = role === ROLES.CUSTOMER;
 
   return <div className="page-wrap">
     <PageHeader eyebrow="ZURIKA CLAIMS WORKSPACE" title={`Welcome, ${displayName}`} subtitle={customer ? 'Here is the latest information available for your motor claims.' : 'A live overview of claims returned by the claims service.'} action={customer ? <Link to="/claims/new" className="btn-primary">＋ &nbsp; File a New Claim</Link> : <Link to="/claims" className="btn-primary">Open claims queue →</Link>} />

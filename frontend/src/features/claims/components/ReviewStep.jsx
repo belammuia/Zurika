@@ -1,21 +1,4 @@
-
-import type { ApiPolicy, ApiVehicle } from '../../../api';
-import type { ClaimFormData } from '../hooks/useClaimSubmission';
-
-interface Props {
-  selectedVehicle?: ApiVehicle;
-  selectedPolicy?: ApiPolicy;
-  formData: ClaimFormData;
-  onDeclarationChange: (value: boolean) => void;
-}
-
-function SummaryItem({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function SummaryItem({ label, value }) {
   return (
     <div>
       <p className="text-xs text-slate-500">{label}</p>
@@ -24,7 +7,7 @@ function SummaryItem({
   );
 }
 
-export default function ReviewStep(props: Props) {
+export default function ReviewStep(props) {
   const { formData, selectedVehicle, selectedPolicy } = props;
 
   return (

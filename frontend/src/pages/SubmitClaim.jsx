@@ -1,4 +1,3 @@
-
 import { Link, useNavigate } from 'react-router-dom';
 import useClaimSubmission from '../features/claims/hooks/useClaimSubmission';
 import ClaimStepIndicator from '../features/claims/components/ClaimStepIndicator';
@@ -127,7 +126,7 @@ export default function SubmitClaim() {
           </Link>
 
           <Link
-            to="/dashboard"
+            to="/"
             className="rounded-lg border border-slate-300 px-5 py-3 text-center text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Back to dashboard

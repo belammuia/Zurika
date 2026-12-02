@@ -1,28 +1,8 @@
-
 import { useEffect, useMemo, useState } from 'react';
-import { useWorkspace } from '../../../App';
-import {
-  getPolicies,
-  getVehicles,
-  submitClaim,
-  type ApiPolicy,
-  type ApiVehicle,
-} from '../../../api';
+import { useWorkspace } from '../../../context/useWorkspace';
+import { getPolicies, getVehicles, submitClaim } from '../../../api';
 
-export interface ClaimFormData {
-  vehicleId: string;
-  incidentDate: string;
-  estimatedCost: string;
-  description: string;
-  vehiclesInvolved: string;
-  injury: boolean;
-  thirdParty: boolean;
-  severeDamage: boolean;
-  files: File[];
-  declaration: boolean;
-}
-
-const initialFormData: ClaimFormData = {
+const initialFormData = {
   vehicleId: '',
   incidentDate: '',
   estimatedCost: '',
@@ -39,13 +19,13 @@ export default function useClaimSubmission() {
   const { refreshClaims } = useWorkspace();
 
   const [step, setStep] = useState(1);
-  const [formData, setFormData] = useState<ClaimFormData>(initialFormData);
-  const [vehicles, setVehicles] = useState<ApiVehicle[]>([]);
-  const [policies, setPolicies] = useState<ApiPolicy[]>([]);
+  const [formData, setFormData] = useState(initialFormData);
+  const [vehicles, setVehicles] = useState([]);
+  const [policies, setPolicies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [submittedId, setSubmittedId] = useState<number | null>(null);
+  const [submittedId, setSubmittedId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,10 +81,7 @@ export default function useClaimSubmission() {
 
   const selectedPolicy = eligiblePolicies[0];
 
-  function updateField<K extends keyof ClaimFormData>(
-    field: K,
-    value: ClaimFormData[K]
-  ) {
+  function updateField(field, value) {
     setFormData(current => ({ ...current, [field]: value }));
     setError('');
   }

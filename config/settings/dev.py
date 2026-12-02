@@ -14,4 +14,5 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:8001",
 ]
 
+FAKE_BANK_AUTO_DESTINATION = True
 

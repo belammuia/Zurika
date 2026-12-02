@@ -44,8 +44,24 @@ def create_payout(claim):
                 is_default=True,
                 verification_status=PaymentDestination.VerificationStatus.VERIFIED,
             )
-        else:
-            raise ValueError("No verified default bank destination found.")
+        elif method == Payout.Payment_Method.BANK:
+            from django.conf import settings
+
+            if not getattr(settings, "FAKE_BANK_AUTO_DESTINATION", False):
+                raise ValueError("No verified default bank destination found.")
+
+            destination = PaymentDestination.objects.create(
+                claimant=claim.user,
+                method=method,
+                beneficiary_name=(
+                    f"{claim.user.profile.first_name} "
+                    f"{claim.user.profile.last_name}"
+                ).strip(),
+                bank_name="FAKE BANK",
+                account_number=f"FAKE-{claim.user_id}-{claim.pk}",
+                is_default=True,
+                verification_status=PaymentDestination.VerificationStatus.VERIFIED,
+            )
 
     payout, created = Payout.objects.get_or_create(
         claim=claim,

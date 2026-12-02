@@ -4,11 +4,7 @@ const steps = [
   'Review & submit',
 ];
 
-interface Props {
-  currentStep: number;
-}
-
-export default function ClaimStepIndicator({ currentStep }: Props) {
+export default function ClaimStepIndicator({ currentStep }) {
   return (
     <div className="mb-6 grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-white p-5">
       {steps.map((label, index) => {

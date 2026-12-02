@@ -1,65 +1,57 @@
 # Zurika Frontend
 
-Standalone React + TypeScript + Tailwind CSS frontend prototype for Zurika Motor Insurance Claims. The Django backend remains in the repository root and is not modified by this project.
+React (JavaScript) + Vite + Tailwind CSS v4 frontend for Zurika Motor Insurance Claims. It talks to the Django API in the repository root.
 
 ## Requirements
 
-- Node.js 20.19+ (Node 22 LTS recommended)
+- Node.js 20.19+ (Node 22 LTS recommended, see `.nvmrc`)
 - npm 10+
 
-## Run locally
+## Scripts
 
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev       # http://localhost:5173, proxies /api and /media to http://localhost:8001
+npm run build     # production build in dist/
+npm run preview   # serve the production build
+npm run lint      # ESLint (flat config in eslint.config.js)
 ```
 
-Open http://localhost:5173.
+Set `VITE_API_BASE_URL` to call an API on a different origin; by default requests are same-origin (`/api/...`).
 
-## Build
+## Roles
 
-```bash
-npm run build
-npm run preview
-```
+Sign in with a real account. The API's `role` decides the workspace; there are exactly three:
 
-## Prototype navigation
+| API role         | Label                 | Workspace                                      |
+| ---------------- | --------------------- | ---------------------------------------------- |
+| `client`         | Customer              | Dashboard, File a Claim, My Claims             |
+| `claims_officer` | Claims Officer        | Shared officer dashboard and claims queue      |
+| `senior_officer` | Senior Claims Officer | Same shared officer dashboard and claims queue |
 
-The app starts on the claims-officer dashboard. Use the role selector in the top-right corner to preview each workspace:
+Any other role (for example `admin`) is not allowed to sign in to this app.
 
-- Customer
-- Claims Officer
-- Senior Officer
-- Administrator
-
-The login screen is available at `/login`. Demo login accepts any non-empty email and password; choose the role before signing in.
-
-## Included interfaces
-
-- Login and role preview
-- Customer dashboard, claim submission, claims list and claim tracking
-- Claims officer dashboard, queue, claim review and routing rules
-- Senior officer approvals and payout oversight
-- Administrator overview, payouts, insurers, team access, documents and audit trail
-
-All data and interactions are local mock state. No API requests are made. The project uses React Router for navigation and Tailwind CSS v4 through the Vite plugin; the design-specific component styles are kept in `src/styles.css` to preserve the supplied Zurika design language.
+Officers approve or reject a claim from its detail page (`POST /api/v1/claims/{id}/review/`). Whether the buttons are available is decided by the API's `can_decide` flag. After a decision the claims are re-fetched and the new status is shown. Payouts (M-Pesa up to KES 250,000, bank above that) are created and settled by the backend; the app only displays the claim's `payout_status`.
 
 ## Project structure
 
 ```text
 frontend/
-├── public/assets/          # Vehicle evidence imagery from the design PDF
+├── public/assets/
 ├── src/
-│   ├── components/         # Shared layout and UI components
-│   ├── data/               # Typed mock records and routing rules
-│   ├── pages/              # Role-specific screens
-│   ├── App.tsx
-│   ├── main.tsx
-│   ├── styles.css
-│   └── types.ts
+│   ├── components/      # Layout and shared UI
+│   ├── constants/       # Role values and labels
+│   ├── context/         # Session + claims state (WorkspaceProvider, useWorkspace)
+│   ├── features/claims/ # Claim submission steps and hook (customers)
+│   ├── pages/           # Login, Dashboard, Claims, ClaimDetail, SubmitClaim, Help
+│   ├── utils/           # Formatting helpers
+│   ├── api.js           # API client and response mapping
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── styles.css
+├── eslint.config.js
 ├── index.html
 ├── package.json
-├── tsconfig.json
-└── vite.config.ts
+└── vite.config.js
 ```
