@@ -6,6 +6,9 @@ __pycache__
 
 .DS-STORE
 *.json
+# The frontend manifest and lockfile must be tracked (the Dockerfile runs `npm ci`).
+!frontend/package.json
+!frontend/package-lock.json
 *.db
 !/**/migrations/__init__.py
 
@@ -18,4 +21,3 @@ celerybeat-schedule*
 *.cer
 
 
-/backups/frontend/tsconfig.tsbuildinfo
