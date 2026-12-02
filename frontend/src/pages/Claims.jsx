@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useWorkspace } from '../App';
-import { money } from '../data/mock-data';
-import type { ClaimStatus } from '../types';
+import { useWorkspace } from '../context/useWorkspace';
+import { ROLES } from '../constants/roles';
+import { money } from '../utils/format';
 import { PageHeader, PriorityPill, StatusPill } from '../components/ui';
 
 export default function Claims() {
@@ -12,7 +12,7 @@ export default function Claims() {
   const [priority, setPriority] = useState('All');
   const [team, setTeam] = useState('All');
   const [date, setDate] = useState('All');
-  const customer = role === 'client';
+  const customer = role === ROLES.CUSTOMER;
   const visibleClaims = useMemo(() => claims.filter(claim => {
     const matchesSearch = `${claim.id} ${claim.claimant} ${claim.vehicle} ${claim.registration}`.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = status === 'All' || claim.status === status;
@@ -25,12 +25,12 @@ export default function Claims() {
   function resetFilters() { setSearch(''); setStatus('All'); setPriority('All'); setTeam('All'); setDate('All'); }
 
   return <div className="page-wrap">
-    <PageHeader title={customer ? 'My Claims' : role === 'admin' ? 'All Claims' : 'Claims Queue'} subtitle={customer ? 'Search your claims and follow their progress, from submission to decision.' : 'Review automatically prioritised claims and their assigned teams.'} action={customer ? <Link to="/claims/new" className="btn-primary">＋ &nbsp; File a New Claim</Link> : <button className="btn-outline" type="button" onClick={() => window.alert('Queue export is not available because this backend does not expose an export endpoint.')}>⇩ &nbsp; Export queue</button>} />
+    <PageHeader title={customer ? 'My Claims' : 'Claims Queue'} subtitle={customer ? 'Search your claims and follow their progress, from submission to decision.' : 'Review automatically prioritised claims and their assigned teams.'} action={customer ? <Link to="/claims/new" className="btn-primary">＋ &nbsp; File a New Claim</Link> : undefined} />
     <section className="panel queue-panel">
       <div className="queue-summary"><div><h2>{customer ? 'All claims' : 'Open claims'}</h2><p>{customer ? `${visibleClaims.length} claims` : `${visibleClaims.length} displayed · Sorted by priority, then oldest first`}</p></div></div>
       <div className="filter-bar">
         <label className="search-wrap"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={customer ? 'Search claim ID or vehicle' : 'Search claim ID or customer'} aria-label="Search claims" /></label>
-        <select className="filter-select" value={status} onChange={event => setStatus(event.target.value)}><option value="All">Status: All statuses</option>{(['Submitted', 'Under review', 'More info requested', 'Approved', 'Rejected'] as ClaimStatus[]).map(value => <option key={value}>{value}</option>)}</select>
+        <select className="filter-select" value={status} onChange={event => setStatus(event.target.value)}><option value="All">Status: All statuses</option>{['Submitted', 'Under review', 'More info requested', 'Approved', 'Rejected'].map(value => <option key={value}>{value}</option>)}</select>
         {!customer && <select className="filter-select" value={priority} onChange={event => setPriority(event.target.value)}><option value="All">Priority: All</option><option>High</option><option>Medium</option><option>Low</option></select>}
         {!customer && <select className="filter-select" value={team} onChange={event => setTeam(event.target.value)}><option value="All">Team: All teams</option><option>Fast-track</option><option>Claims Officer</option><option>Senior Officer</option><option>Fraud / Audit</option></select>}
         <select className="filter-select date-filter" value={date} onChange={event => setDate(event.target.value)}><option value="All">Date: All time</option><option>October 2026</option><option>September 2026</option></select>

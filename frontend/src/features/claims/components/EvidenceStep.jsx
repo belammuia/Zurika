@@ -1,16 +1,4 @@
-
-interface Props {
-  injury: boolean;
-  thirdParty: boolean;
-  severeDamage: boolean;
-  files: File[];
-  onInjuryChange: (value: boolean) => void;
-  onThirdPartyChange: (value: boolean) => void;
-  onSevereDamageChange: (value: boolean) => void;
-  onFilesChange: (value: File[]) => void;
-}
-
-export default function EvidenceStep(props: Props) {
+export default function EvidenceStep(props) {
   const checkboxClass =
     'h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500';
 

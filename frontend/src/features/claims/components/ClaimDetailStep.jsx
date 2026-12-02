@@ -1,32 +1,7 @@
-
-import type { ApiPolicy, ApiVehicle } from '../../../api';
-
-interface Props {
-  vehicles: ApiVehicle[];
-  eligiblePolicies: ApiPolicy[];
-  selectedVehicle?: ApiVehicle;
-  vehicleId: string;
-  incidentDate: string;
-  estimatedCost: string;
-  description: string;
-  vehiclesInvolved: string;
-  onVehicleChange: (value: string) => void;
-  onIncidentDateChange: (value: string) => void;
-  onEstimatedCostChange: (value: string) => void;
-  onDescriptionChange: (value: string) => void;
-  onVehiclesInvolvedChange: (value: string) => void;
-}
-
 const fieldClass =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100';
 
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function Field({ label, children }) {
   return (
     <label className="flex flex-col gap-2 text-sm">
       <span className="font-semibold text-slate-600">{label}</span>
@@ -35,7 +10,7 @@ function Field({
   );
 }
 
-export default function ClaimDetailsStep(props: Props) {
+export default function ClaimDetailsStep(props) {
   return (
     <section className="space-y-6">
       <div>
