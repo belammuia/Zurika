@@ -1,0 +1,142 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}{{ block.super }}{% endblock %}
+{% block bodyclass %}{{ block.super }} dashboard zk-dashboard{% endblock %}
+{% block coltype %}zk-flush{% endblock %}
+{% block nav-breadcrumbs %}
+  <nav class="zk-crumbs" aria-label="{% translate 'Breadcrumbs' %}"><ol class="breadcrumbs"><li aria-current="page">{% translate 'Dashboard' %}</li></ol></nav>
+{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+{% with c=dashboard.claims p=dashboard.policies pay=dashboard.payouts ppl=dashboard.people %}
+<div class="zk-page-head">
+  <div>
+    <h1>Overview</h1>
+    <p>Live figures from the claims system &middot; {% now "l, j F Y" %}</p>
+  </div>
+</div>
+
+{% if not c and not p and not pay and not ppl %}
+  <div class="zk-panel"><div class="zk-empty">You don’t have permission to view any dashboard data. Use the navigation to open the sections you can access.</div></div>
+{% endif %}
+
+{% if c %}
+<section class="zk-kpis zk-kpis-5" aria-label="Claims">
+  <a class="zk-kpi" href="{{ c.urls.all }}"><span class="zk-kpi-label">Total claims</span><span class="zk-kpi-value">{{ c.counts.total }}</span></a>
+  <a class="zk-kpi" href="{{ c.urls.pending }}"><span class="zk-kpi-label">Pending</span><span class="zk-kpi-value">{{ c.counts.submitted }}</span><span class="zk-kpi-note">Submitted, not yet picked up</span></a>
+  <a class="zk-kpi" href="{{ c.urls.review }}"><span class="zk-kpi-label">Under review</span><span class="zk-kpi-value">{{ c.counts.under_review }}</span></a>
+  <a class="zk-kpi" href="{{ c.urls.approved }}"><span class="zk-kpi-label">Approved</span><span class="zk-kpi-value">{{ c.counts.approved }}</span></a>
+  <a class="zk-kpi" href="{{ c.urls.rejected }}"><span class="zk-kpi-label">Rejected</span><span class="zk-kpi-value">{{ c.counts.rejected }}</span></a>
+</section>
+{% endif %}
+
+{% if p or ppl or pay %}
+<section class="zk-kpis zk-kpis-4" aria-label="Operations">
+  {% if p %}<a class="zk-kpi" href="{{ p.url }}"><span class="zk-kpi-label">Policies</span><span class="zk-kpi-value">{{ p.total }}</span><span class="zk-kpi-note">{{ p.active }} active</span></a>{% endif %}
+  {% if ppl %}
+    <a class="zk-kpi" href="{{ dashboard.people_url }}?role__exact=client"><span class="zk-kpi-label">Registered clients</span><span class="zk-kpi-value">{{ ppl.clients }}</span></a>
+    <a class="zk-kpi" href="{{ dashboard.people_url }}"><span class="zk-kpi-label">Active officers</span><span class="zk-kpi-value">{{ ppl.officers }}</span><span class="zk-kpi-note">Claims &amp; senior officers</span></a>
+  {% endif %}
+  {% if pay %}<a class="zk-kpi" href="{{ pay.url }}"><span class="zk-kpi-label">Paid out</span><span class="zk-kpi-value zk-kpi-money"><small>KSh</small> {{ pay.paid_amount|floatformat:"0g" }}</span><span class="zk-kpi-note">{{ pay.paid }} of {{ pay.total }} payout{{ pay.total|pluralize }}</span></a>{% endif %}
+</section>
+{% endif %}
+
+{% if c %}
+<div class="zk-grid zk-grid-2">
+  <section class="zk-panel">
+    <header class="zk-panel-head"><h2>Claims by status</h2><span class="zk-muted">{{ c.counts.total }} total</span></header>
+    {% if c.counts.total %}
+      <div class="zk-stack" role="img" aria-label="Claims by status">
+        {% for s in c.breakdown %}{% if s.count %}<span class="zk-seg zk-t-{{ s.tone }}" style="width: {{ s.pct }}%" title="{{ s.label }}: {{ s.count }}"></span>{% endif %}{% endfor %}
+      </div>
+      <ul class="zk-legend">
+        {% for s in c.breakdown %}
+          <li><a href="{{ s.url }}"><i class="zk-dot zk-t-{{ s.tone }}"></i><span class="zk-legend-label">{{ s.label }}</span><span class="zk-legend-count">{{ s.count }}</span><span class="zk-legend-pct">{{ s.pct }}%</span></a></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="zk-empty">No claims yet.</div>
+    {% endif %}
+  </section>
+
+  <section class="zk-panel">
+    <header class="zk-panel-head"><h2>Claims received</h2><span class="zk-muted">Last {{ c.trend_days }} days &middot; {{ c.trend_total }} claim{{ c.trend_total|pluralize }}</span></header>
+    {% if c.trend_total %}
+      <div class="zk-bars" role="img" aria-label="Claims received per day">
+        {% for d in c.trend %}
+          <div class="zk-bar" title="{{ d.date|date:'j M' }}: {{ d.count }}">
+            <span class="zk-bar-val">{% if d.count %}{{ d.count }}{% endif %}</span>
+            <span class="zk-bar-fill" style="height: {{ d.height }}%"></span>
+            <span class="zk-bar-lbl">{{ d.date|date:"j" }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="zk-empty">No claims were received in the last {{ c.trend_days }} days.</div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="zk-grid zk-grid-main">
+  <section class="zk-panel">
+    <header class="zk-panel-head"><h2>Recent claims</h2><a class="zk-link" href="{{ c.urls.all }}">View all</a></header>
+    {% if c.recent %}
+    <div class="zk-table-wrap">
+    <table class="zk-table">
+      <thead><tr><th>Claim</th><th>Claimant</th><th>Vehicle</th><th>Status</th><th>Officer</th><th class="num">Estimate</th><th>Received</th></tr></thead>
+      <tbody>
+      {% for claim in c.recent %}
+        <tr>
+          <td><a href="{{ claim.admin_url }}">#{{ claim.pk }}</a></td>
+          <td>{{ claim.user.email }}</td>
+          <td>{{ claim.vehicle.registration_number }}</td>
+          <td><span class="zb zb-{{ claim.tone }}">{{ claim.get_status_display }}</span></td>
+          <td>{{ claim.assigned_officer.email|default:"—" }}</td>
+          <td class="num">{{ claim.estimated_cost|floatformat:"0g" }}</td>
+          <td class="zk-muted">{{ claim.claim_date|timesince }} ago</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<div class="zk-empty">No claims yet.</div>{% endif %}
+  </section>
+
+  <section class="zk-panel">
+    <header class="zk-panel-head"><h2>Needs attention</h2></header>
+    <ul class="zk-attn">
+      {% if c.counts.flagged %}<li><a href="{{ c.urls.flagged }}"><span>Flagged for audit</span><b class="zb zb-danger">{{ c.counts.flagged }}</b></a></li>{% endif %}
+      {% if c.counts.unassigned %}<li><a href="{{ c.urls.all }}"><span>Open claims with no officer</span><b class="zb zb-warning">{{ c.counts.unassigned }}</b></a></li>{% endif %}
+      {% if c.counts.awaiting %}<li><a href="{{ c.urls.awaiting }}"><span>Awaiting client information</span><b class="zb zb-neutral">{{ c.counts.awaiting }}</b></a></li>{% endif %}
+      {% if pay.attention %}<li><a href="{{ pay.attention_url }}"><span>Payouts failed or unreconciled</span><b class="zb zb-danger">{{ pay.attention }}</b></a></li>{% endif %}
+      {% if pay.in_flight %}<li><a href="{{ pay.url }}"><span>Payouts in progress</span><b class="zb zb-info">{{ pay.in_flight }}</b></a></li>{% endif %}
+      {% if p.expiring %}<li><a href="{{ p.active_url }}"><span>Policies expiring within 30 days</span><b class="zb zb-warning">{{ p.expiring }}</b></a></li>{% endif %}
+      {% if not c.counts.flagged and not c.counts.unassigned and not c.counts.awaiting and not pay.attention and not pay.in_flight and not p.expiring %}
+        <li class="zk-empty">Nothing needs attention right now.</li>
+      {% endif %}
+    </ul>
+  </section>
+</div>
+{% endif %}
+
+{% if dashboard.activity is not None %}
+<section class="zk-panel">
+  <header class="zk-panel-head"><h2>Recent system activity</h2><span class="zk-muted">From the audit log</span></header>
+  {% if dashboard.activity %}
+  <ul class="zk-activity">
+    {% for e in dashboard.activity %}
+      <li>
+        <span class="zk-act zk-act-{{ e.get_action_display|lower }}">{{ e.get_action_display }}</span>
+        <span class="zk-act-body"><b>{{ e.content_type.name|capfirst }}</b> {{ e.object_repr }}</span>
+        <span class="zk-muted">{{ e.actor.email|default:"System" }}</span>
+        <time class="zk-muted" datetime="{{ e.timestamp|date:'c' }}">{{ e.timestamp|timesince }} ago</time>
+      </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="zk-empty">No activity recorded yet.</div>{% endif %}
+</section>
+{% endif %}
+{% endwith %}
+{% endblock %}

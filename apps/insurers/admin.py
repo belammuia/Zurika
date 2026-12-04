@@ -3,8 +3,19 @@ from django.contrib import admin
 from .models import Insurer, InsurerMembership
 
 
+class InsurerMembershipInline(admin.TabularInline):
+    model = InsurerMembership
+    extra = 0
+    fields = ("user", "role", "is_active", "created_at")
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("user",)
+    verbose_name_plural = "Members"
+
+
 @admin.register(Insurer)
 class InsurerAdmin(admin.ModelAdmin):
+    inlines = (InsurerMembershipInline,)
+    list_per_page = 25
     list_display = (
         "name",
         "legal_name",

@@ -32,7 +32,8 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-development-key-change-
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'apps.adminui',  # admin templates/static; must precede django.contrib.admin
+    'apps.adminui.admin_config.ZurikaAdminConfig',  # django.contrib.admin with the Zurika AdminSite
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
