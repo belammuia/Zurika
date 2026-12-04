@@ -99,7 +99,38 @@ class TriageRule(models.Model):
 
     def __str__(self):
         return self.rule_name
+class DocumentRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        FULFILLED = "fulfilled", "Fulfilled"
+        CANCELLED = "cancelled", "Cancelled"
 
+    claim = models.ForeignKey(
+        Claim,
+        on_delete=models.CASCADE,
+        related_name="document_requests",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="document_requests",
+    )
+    description = models.TextField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    documents = models.ManyToManyField(
+        SupportingDocument,
+        blank=True,
+        related_name="document_requests",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    fulfilled_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Document request for Claim #{self.claim_id}"
 
 auditlog.register(
     Claim,
@@ -141,5 +172,16 @@ auditlog.register(
         "active",
         "created_at",
         "updated_at",
+    ],
+)
+
+auditlog.register(
+    DocumentRequest,
+    include_fields=[
+        "claim",
+        "requested_by",
+        "description",
+        "status",
+        "fulfilled_at",
     ],
 )

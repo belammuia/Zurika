@@ -4,6 +4,15 @@ from django.db.models import Case, IntegerField, Value, When
 
 from .models import Claim
 from .services.routing import assign_claim, NoAvailableOfficerError
+import logging
+
+from celery import shared_task
+from django.conf import settings
+from django.core.mail import send_mail
+
+from .models import Claim
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task
@@ -52,3 +61,39 @@ def assign_pending_claims():
             continue
 
     return f"Assigned {assigned} pending claims."
+
+@shared_task(
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 3},
+)
+def send_claim_rejection_email(claim_id):
+    try:
+        claim = Claim.objects.select_related("user").get(pk=claim_id)
+    except Claim.DoesNotExist:
+        logger.error("Claim %s does not exist", claim_id)
+        return
+
+    if claim.status != Claim.Status.REJECTED:
+        return
+
+    recipient = claim.user.email
+
+    if not recipient:
+        logger.warning("No email address for claim %s", claim_id)
+        return
+
+    send_mail(
+        subject="Update on your insurance claim",
+        message=(
+            f"Dear {claim.user},\n\n"
+            f"Your insurance claim (Reference: {claim.pk}) "
+            "has been rejected.\n\n"
+            f"Reason for rejection:\n{claim.decision_reason}\n\n"
+            "If you need clarification, please contact your insurer.\n\n"
+            "Regards,\nZurika Claims Team"
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[recipient],
+        fail_silently=False,
+    )

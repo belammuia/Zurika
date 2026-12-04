@@ -4,7 +4,12 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.policies.models import Policy
-from ..models import Claim, ClaimPolicy, SupportingDocument
+from ..models import (
+    Claim,
+    ClaimPolicy,
+    SupportingDocument,
+    DocumentRequest,
+)
 from ..services.processing import triage_claim, process_claim, has_required_documents
 from ..services.routing import assign_claim, NoAvailableOfficerError
 from ..services.image_validation import (
@@ -182,10 +187,31 @@ class ClaimSubmissionSerializer(serializers.ModelSerializer):
 
         return process_claim(claim)
 
+class ClaimDocumentReadSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SupportingDocument
+        fields = [
+            "id",
+            "document_type",
+            "uploaded_at",
+            "file_url",
+        ]
+
+    def get_file_url(self, document):
+        request = self.context.get("request")
+
+        url = f"/api/v1/documents/{document.pk}/file/"
+
+        return request.build_absolute_uri(url) if request else url
+
+
 class ClaimReadSerializer(serializers.ModelSerializer):
     assigned_officer = AssignedOfficerSerializer(read_only=True)
     can_decide = serializers.SerializerMethodField()
     payout_status = serializers.SerializerMethodField()
+    documents = ClaimDocumentReadSerializer(many=True, read_only=True)
 
     class Meta:
         model = Claim
@@ -211,6 +237,7 @@ class ClaimReadSerializer(serializers.ModelSerializer):
             "decision_reason",
             "can_decide",
             "payout_status",
+            "documents",
         ]
         read_only_fields = fields
 
@@ -221,12 +248,12 @@ class ClaimReadSerializer(serializers.ModelSerializer):
             and claim.assigned_officer_id == request.user.id
             and claim.status == Claim.Status.SUBMITTED
             )
-    
+
     def get_payout_status(self, claim):
         payout = getattr(claim, "payout", None)
         return payout.status if payout else None
 
-        
+
 class SupportingDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = SupportingDocument
@@ -257,7 +284,7 @@ class SupportingDocumentSerializer(serializers.ModelSerializer):
                 "Unsupported document type."
             )
         return value
-    
+
     def validate_file(self, uploaded_file):
         verdict = validate_vehicle_image(uploaded_file)
         if verdict == ImageVerdict.INVALID:
@@ -294,3 +321,36 @@ class ClaimReviewSerializer(serializers.Serializer):
         choices=[Claim.Status.APPROVED, Claim.Status.REJECTED]
     )
     reason = serializers.CharField(max_length=255)
+
+class DocumentRequestCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DocumentRequest
+        fields = ["description"]
+
+    def validate_description(self, value):
+        if not value.strip():
+            raise serializers.ValidationError(
+                "Please explain which additional documents are required."
+            )
+        return value.strip()
+
+
+class DocumentRequestReadSerializer(serializers.ModelSerializer):
+    documents = serializers.PrimaryKeyRelatedField(
+        many=True,
+        read_only=True,
+    )
+
+    class Meta:
+        model = DocumentRequest
+        fields = [
+            "id",
+            "claim",
+            "requested_by",
+            "description",
+            "status",
+            "documents",
+            "created_at",
+            "fulfilled_at",
+        ]
+        read_only_fields = fields

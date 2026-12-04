@@ -1,5 +1,20 @@
 
 services:
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
   web:
     build:
       context: .
@@ -48,6 +63,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      mailpit:
+        condition: service_started
 
     restart: unless-stopped
 
@@ -57,7 +74,6 @@ services:
       args:
         REQS: prod
     command: celery -A config worker --loglevel=info
-
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
@@ -71,6 +87,7 @@ services:
 
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
+
       MPESA_ENV: ${MPESA_ENV:-sandbox}
       MPESA_CALLBACK_BASE_URL: ${MPESA_CALLBACK_BASE_URL:?Set MPESA_CALLBACK_BASE_URL in .env}
       MPESA_CALLBACK_SECRET: ${MPESA_CALLBACK_SECRET:?Set MPESA_CALLBACK_SECRET in .env}
@@ -94,7 +111,6 @@ services:
       args:
         REQS: prod
     command: celery -A config beat --loglevel=info
-
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}

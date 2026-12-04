@@ -1,3 +1,4 @@
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 const ACCESS_TOKEN_KEY = 'zurika-access-token';
@@ -12,7 +13,12 @@ export function clearSession() {
   localStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
-async function request(path, options = {}, authenticated = true) {
+async function request(
+  path,
+  options = {},
+  authenticated = true,
+  responseType = 'json'
+) {
   const headers = new Headers(options.headers);
 
   if (!(options.body instanceof FormData) && options.body) {
@@ -21,45 +27,75 @@ async function request(path, options = {}, authenticated = true) {
 
   if (authenticated) {
     const token = getAccessToken();
-    if (token) headers.set('Authorization', `Bearer ${token}`);
+
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
   }
 
-  let response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const makeRequest = () =>
+    fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
 
+  let response = await makeRequest();
+
+  // Refresh the access token if authentication fails.
   if (response.status === 401 && authenticated) {
     const refresh = localStorage.getItem(REFRESH_TOKEN_KEY);
 
     if (refresh) {
-      const refreshed = await fetch(
-        `${API_BASE}/api/auth/v1/token/refresh/`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh }),
+      try {
+        const refreshed = await fetch(
+          `${API_BASE}/api/auth/v1/token/refresh/`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ refresh }),
+          }
+        );
+
+        if (refreshed.ok) {
+          const tokenBody = await refreshed.json();
+
+          if (!tokenBody.access) {
+            clearSession();
+            throw new Error('Token refresh response did not contain an access token.');
+          }
+
+          localStorage.setItem(
+            ACCESS_TOKEN_KEY,
+            tokenBody.access
+          );
+
+          if (tokenBody.refresh) {
+            localStorage.setItem(
+              REFRESH_TOKEN_KEY,
+              tokenBody.refresh
+            );
+          }
+
+          headers.set(
+            'Authorization',
+            `Bearer ${tokenBody.access}`
+          );
+
+          response = await makeRequest();
+        } else {
+          clearSession();
         }
-      );
-
-      if (refreshed.ok) {
-        const tokenBody = await refreshed.json();
-
-        localStorage.setItem(ACCESS_TOKEN_KEY, tokenBody.access);
-
-        if (tokenBody.refresh) {
-          localStorage.setItem(REFRESH_TOKEN_KEY, tokenBody.refresh);
-        }
-
-        headers.set('Authorization', `Bearer ${tokenBody.access}`);
-
-        response = await fetch(`${API_BASE}${path}`, {
-          ...options,
-          headers,
-        });
-      } else {
+      } catch (error) {
         clearSession();
+
+        if (error instanceof Error && error.message.includes('Token refresh response')) {
+          throw error;
+        }
       }
+    } else {
+      clearSession();
     }
   }
 
@@ -69,16 +105,28 @@ async function request(path, options = {}, authenticated = true) {
     try {
       const body = await response.json();
 
-      message =
-        Object.entries(body)
-          .map(([key, value]) =>
-            `${key}: ${
-              Array.isArray(value) ? value.join(', ') : String(value)
-            }`
-          )
-          .join(' · ') || message;
+      if (typeof body === 'string') {
+        message = body;
+      } else if (body.detail) {
+        message = body.detail;
+      } else if (body.message) {
+        message = body.message;
+      } else {
+        message =
+          Object.entries(body)
+            .map(([key, value]) => {
+              const formattedValue = Array.isArray(value)
+                ? value.join(', ')
+                : typeof value === 'object' && value !== null
+                  ? JSON.stringify(value)
+                  : String(value);
+
+              return `${key}: ${formattedValue}`;
+            })
+            .join(' · ') || message;
+      }
     } catch {
-     
+      // Keep the default HTTP error message.
     }
 
     throw new Error(message);
@@ -88,8 +136,14 @@ async function request(path, options = {}, authenticated = true) {
     return undefined;
   }
 
+  if (responseType === 'blob') {
+    return response.blob();
+  }
+
   return response.json();
 }
+
+// Authentication
 
 export async function login(email, password) {
   const tokens = await request(
@@ -111,20 +165,14 @@ export function getCurrentUser() {
   return request('/api/auth/v1/me/');
 }
 
+// Claims
+
 export function getClaims(assignedOnly = false) {
   const endpoint = assignedOnly
     ? '/api/v1/claims/assigned/'
     : '/api/v1/claims/';
 
   return request(endpoint);
-}
-
-export function getVehicles() {
-  return request('/api/v1/vehicles/');
-}
-
-export function getPolicies() {
-  return request('/api/v1/policies/');
 }
 
 export async function submitClaim(input) {
@@ -136,13 +184,18 @@ export async function submitClaim(input) {
   body.append('estimated_cost', String(input.estimated_cost));
   body.append('vehicles_involved', String(input.vehicles_involved));
   body.append('has_injury', String(input.has_injury));
-  body.append('third_party_involved', String(input.third_party_involved));
+
+  body.append(
+    'third_party_involved',
+    String(input.third_party_involved)
+  );
+
   body.append(
     'severe_structural_damage',
     String(input.severe_structural_damage)
   );
 
-  input.documents.forEach(file => {
+  (input.documents || []).forEach(file => {
     body.append('documents', file);
   });
 
@@ -159,12 +212,73 @@ export function reviewClaim(id, decision, reason) {
   });
 }
 
+// Supporting documents
+
+export function getSupportingDocumentFile(documentId) {
+  return request(
+    `/api/v1/documents/${documentId}/file/`,
+    {},
+    true,
+    'blob'
+  );
+}
+
+// Additional document requests
+
+export function getDocumentRequests(claimId) {
+  return request(
+    `/api/v1/claims/${claimId}/document-requests/`
+  );
+}
+
+export function requestMoreInformation(claimId, description) {
+  return request(
+    `/api/v1/claims/${claimId}/request-information/`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ description }),
+    }
+  );
+}
+
+export function uploadAdditionalDocuments(claimId, requestId, files) {
+  const body = new FormData();
+
+  body.append('request_id', String(requestId));
+
+  files.forEach(file => {
+    body.append('files', file);
+  });
+
+  return request(
+    `/api/v1/claims/${claimId}/upload-additional-documents/`,
+    {
+      method: 'POST',
+      body,
+    }
+  );
+}
+
+// Vehicles and policies
+
+export function getVehicles() {
+  return request('/api/v1/vehicles/');
+}
+
+export function getPolicies() {
+  return request('/api/v1/policies/');
+}
+
+// Date formatting
+
 function formatDate(value) {
   if (!value) return 'Not available';
 
   const date = new Date(`${value.slice(0, 10)}T00:00:00`);
 
-  if (Number.isNaN(date.getTime())) return 'Not available';
+  if (Number.isNaN(date.getTime())) {
+    return 'Not available';
+  }
 
   return date.toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -178,10 +292,14 @@ function formatDateTime(value) {
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return 'Not available';
+  if (Number.isNaN(date.getTime())) {
+    return 'Not available';
+  }
 
   return date.toLocaleString('en-GB');
 }
+
+// API value mappings
 
 const STATUS_MAP = {
   submitted: 'Submitted',
@@ -211,19 +329,27 @@ const QUEUE_MAP = {
 };
 
 function mapStatus(status) {
-  return STATUS_MAP[status.toLowerCase()] || 'Submitted';
+  const normalizedStatus = String(status || '').toLowerCase();
+
+  return STATUS_MAP[normalizedStatus] || 'Submitted';
 }
 
 function mapPriority(priority) {
-  return PRIORITY_MAP[priority.toLowerCase()] || 'Medium';
+  const normalizedPriority = String(priority || '').toLowerCase();
+
+  return PRIORITY_MAP[normalizedPriority] || 'Medium';
 }
 
 function mapQueue(queue) {
   return QUEUE_MAP[queue] || queue || 'Unassigned';
 }
 
+// Claim response mapping
+
 export function mapApiClaim(claim, vehicles = []) {
-  const vehicle = vehicles.find(item => item.id === claim.vehicle);
+  const vehicle = vehicles.find(
+    item => item.id === claim.vehicle
+  );
 
   return {
     id: `TC-${claim.id}`,
@@ -232,7 +358,8 @@ export function mapApiClaim(claim, vehicles = []) {
     claimant: String(claim.user),
 
     vehicle: vehicle?.name || `Vehicle #${claim.vehicle}`,
-    registration: vehicle?.registration_number || 'Not available',
+    registration:
+      vehicle?.registration_number || 'Not available',
 
     incidentType: '',
 
@@ -258,6 +385,10 @@ export function mapApiClaim(claim, vehicles = []) {
     decisionSource: claim.decision_source,
     payoutStatus: claim.payout_status,
 
-    photos: [],
+    documents: (claim.documents || []).map(document => ({
+      id: document.id,
+      documentType: document.document_type,
+      uploadedAt: document.uploaded_at,
+    })),
   };
 }

@@ -1,14 +1,22 @@
-import { useState } from 'react';
+
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWorkspace } from '../context/useWorkspace';
 import { ROLES } from '../constants/roles';
 import { formatPayoutStatus, money } from '../utils/format';
-import { reviewClaim } from '../api';
+import {
+  reviewClaim,
+  getSupportingDocumentFile,
+  getDocumentRequests,
+  requestMoreInformation,
+  uploadAdditionalDocuments,
+} from '../api';
 import { PriorityPill, StatusPill, Toast } from '../components/ui';
 
 export default function ClaimDetail() {
   const { id } = useParams();
   const { role, claims, refreshClaims } = useWorkspace();
+
   const claim = claims.find(record => record.id === id);
   const customer = role === ROLES.CUSTOMER;
 
@@ -17,18 +25,47 @@ export default function ClaimDetail() {
   const [busy, setBusy] = useState(false);
   const [decisionRecorded, setDecisionRecorded] = useState(false);
 
+  const [documentRequests, setDocumentRequests] = useState([]);
+  const [requestDescription, setRequestDescription] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState({});
+
+  useEffect(() => {
+    if (!claim?.backendId) return;
+
+    let active = true;
+
+    getDocumentRequests(claim.backendId)
+      .then(data => {
+        if (active) {
+          setDocumentRequests(
+            Array.isArray(data) ? data : data.results || []
+          );
+        }
+      })
+      .catch(error => {
+        if (active) {
+          setToast(error.message || 'Unable to load document requests.');
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [claim?.backendId]);
+
   if (!claim) {
     return (
       <div className="page-wrap">
         <div className="panel">
           <h1 className="panel-title">Claim not found</h1>
-          <Link to="/claims" className="text-link">Back to claims</Link>
+          <Link to="/claims" className="text-link">
+            Back to claims
+          </Link>
         </div>
       </div>
     );
   }
 
-  // decision: 'approved' | 'rejected'
   async function decide(decision) {
     if (busy) return;
 
@@ -51,27 +88,90 @@ export default function ClaimDetail() {
 
     try {
       await reviewClaim(claim.backendId, decision, comment.trim());
-    } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Unable to update this claim.');
-      setBusy(false);
-      return;
-    }
 
-    setComment('');
-    setDecisionRecorded(true);
+      setComment('');
+      setDecisionRecorded(true);
 
-    // Re-fetch from the API so the status shown below is the server's, not a guess.
-    try {
       await refreshClaims();
       setToast(`Claim ${claim.id} ${decision}.`);
-    } catch {
-      setToast('Decision recorded, but the latest status could not be loaded. Reload the page to see it.');
+    } catch (error) {
+      setToast(
+        error instanceof Error
+          ? error.message
+          : 'Unable to update this claim.'
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const decided = claim.status === 'Approved' || claim.status === 'Rejected';
+  async function submitDocumentRequest() {
+    if (!requestDescription.trim() || busy) return;
+
+    setBusy(true);
+
+    try {
+      await requestMoreInformation(
+        claim.backendId,
+        requestDescription.trim()
+      );
+
+      setRequestDescription('');
+
+      const updated = await getDocumentRequests(claim.backendId);
+      setDocumentRequests(
+        Array.isArray(updated) ? updated : updated.results || []
+      );
+
+      await refreshClaims();
+
+      setToast('Additional document request sent.');
+    } catch (error) {
+      setToast(error.message || 'Unable to submit document request.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitAdditionalDocuments(requestId) {
+    const files = selectedFiles[requestId];
+
+    if (!files?.length || busy) {
+      setToast('Select at least one image to upload.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      await uploadAdditionalDocuments(
+        claim.backendId,
+        requestId,
+        Array.from(files)
+      );
+
+      setSelectedFiles(previous => ({
+        ...previous,
+        [requestId]: [],
+      }));
+
+      const updated = await getDocumentRequests(claim.backendId);
+      setDocumentRequests(
+        Array.isArray(updated) ? updated : updated.results || []
+      );
+
+      await refreshClaims();
+
+      setToast('Additional documents uploaded successfully.');
+    } catch (error) {
+      setToast(error.message || 'Unable to upload documents.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const decided =
+    claim.status === 'Approved' || claim.status === 'Rejected';
 
   return (
     <div className="page-wrap">
@@ -86,6 +186,7 @@ export default function ClaimDetail() {
             {claim.vehicle} · Submitted {claim.submitted}
           </p>
         </div>
+
         <StatusPill status={claim.status} />
       </div>
 
@@ -101,10 +202,19 @@ export default function ClaimDetail() {
                 <DetailField label="Vehicle" value={claim.vehicle} />
                 <DetailField label="Vehicle plate" value={claim.registration} />
                 <DetailField label="Incident date" value={claim.incidentDate} />
-                <DetailField label="Estimated damage (KSh)" value={money(claim.amount)} />
+                <DetailField
+                  label="Estimated damage (KSh)"
+                  value={money(claim.amount)}
+                />
                 <DetailField label="Priority" value={claim.priority} />
-                <DetailField label="Injury involved" value={claim.injury ? 'Yes' : 'No'} />
-                <DetailField label="Third party involved" value={claim.thirdParty ? 'Yes' : 'No'} />
+                <DetailField
+                  label="Injury involved"
+                  value={claim.injury ? 'Yes' : 'No'}
+                />
+                <DetailField
+                  label="Third party involved"
+                  value={claim.thirdParty ? 'Yes' : 'No'}
+                />
               </div>
 
               <div className="detail-description">
@@ -114,6 +224,18 @@ export default function ClaimDetail() {
             </section>
 
             <EvidencePanel claim={claim} />
+
+            <DocumentWorkflowPanel
+              customer={customer}
+              documentRequests={documentRequests}
+              requestDescription={requestDescription}
+              setRequestDescription={setRequestDescription}
+              selectedFiles={selectedFiles}
+              setSelectedFiles={setSelectedFiles}
+              loading={busy}
+              onRequest={submitDocumentRequest}
+              onUpload={submitAdditionalDocuments}
+            />
           </div>
 
           <aside className="detail-aside">
@@ -134,28 +256,61 @@ export default function ClaimDetail() {
               </div>
 
               <div className="detail-grid">
-                <DetailField label="Claimant ID" value={`User #${claim.claimant}`} />
+                <DetailField
+                  label="Claimant ID"
+                  value={`User #${claim.claimant}`}
+                />
                 <DetailField label="Insured vehicle" value={claim.vehicle} />
                 <DetailField label="Vehicle plate" value={claim.registration} />
-                <DetailField label="Estimated damage (KSh)" value={money(claim.amount)} />
+                <DetailField
+                  label="Estimated damage (KSh)"
+                  value={money(claim.amount)}
+                />
                 <DetailField label="Incident date" value={claim.incidentDate} />
-                <DetailField label="Severity" value={claim.severity || 'Not provided'} />
+                <DetailField
+                  label="Severity"
+                  value={claim.severity || 'Not provided'}
+                />
                 <DetailField label="Priority" value={claim.priority} />
                 <DetailField label="Queue" value={claim.queue} />
-                <DetailField label="Vehicles involved" value={String(claim.vehiclesInvolved ?? 'Not provided')} />
-                <DetailField label="Injury involved" value={claim.injury ? 'Yes' : 'No'} />
-                <DetailField label="Third party involved" value={claim.thirdParty ? 'Yes' : 'No'} />
+                <DetailField
+                  label="Vehicles involved"
+                  value={String(claim.vehiclesInvolved ?? 'Not provided')}
+                />
+                <DetailField
+                  label="Injury involved"
+                  value={claim.injury ? 'Yes' : 'No'}
+                />
+                <DetailField
+                  label="Third party involved"
+                  value={claim.thirdParty ? 'Yes' : 'No'}
+                />
                 <DetailField
                   label="Severe structural damage"
-                  value={claim.severeStructuralDamage === undefined ? 'Not provided' : claim.severeStructuralDamage ? 'Yes' : 'No'}
+                  value={
+                    claim.severeStructuralDamage === undefined
+                      ? 'Not provided'
+                      : claim.severeStructuralDamage
+                        ? 'Yes'
+                        : 'No'
+                  }
                 />
                 <DetailField
                   label="Multiple policies"
                   value={claim.multiPolicyFlag ? 'Yes' : 'No'}
                 />
-                <DetailField label="Assigned officer" value={claim.officer} />
-                <DetailField label="Decision source" value={claim.decisionSource || 'Not decided'} />
-                <DetailField label="Payout status" value={formatPayoutStatus(claim.payoutStatus)} />
+                <DetailField
+                  label="Assigned officer"
+                  value={claim.officer}
+                />
+                <DetailField
+                  label="Decision source"
+                  value={claim.decisionSource || 'Not decided'}
+                />
+                <DetailField
+                  label="Payout status"
+                  value={formatPayoutStatus(claim.payoutStatus)}
+                />
               </div>
             </section>
 
@@ -165,6 +320,18 @@ export default function ClaimDetail() {
             </section>
 
             <EvidencePanel claim={claim} />
+
+            <DocumentWorkflowPanel
+              customer={customer}
+              documentRequests={documentRequests}
+              requestDescription={requestDescription}
+              setRequestDescription={setRequestDescription}
+              selectedFiles={selectedFiles}
+              setSelectedFiles={setSelectedFiles}
+              loading={busy}
+              onRequest={submitDocumentRequest}
+              onUpload={submitAdditionalDocuments}
+            />
           </div>
 
           <aside className="review-aside">
@@ -200,9 +367,14 @@ export default function ClaimDetail() {
                 <div className="notice notice-info" role="status">
                   <span className="notice-icon">✓</span>
                   <div>
-                    <strong>Claim {claim.id} is now {claim.status}</strong>
+                    <strong>
+                      Claim {claim.id} is now {claim.status}
+                    </strong>
                     {claim.status === 'Approved' && (
-                      <p>Payout status: {formatPayoutStatus(claim.payoutStatus)}</p>
+                      <p>
+                        Payout status:{' '}
+                        {formatPayoutStatus(claim.payoutStatus)}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -275,31 +447,221 @@ function DetailField({ label, value }) {
 }
 
 function EvidencePanel({ claim }) {
+  const [files, setFiles] = useState({});
+  const [loading, setLoading] = useState({});
+  const [errors, setErrors] = useState({});
+
+  const documents = claim.documents || [];
+
+  useEffect(() => {
+    return () => {
+      Object.values(files).forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [files]);
+
+  async function loadDocument(document) {
+    if (files[document.id] || loading[document.id]) return;
+
+    setLoading(previous => ({
+      ...previous,
+      [document.id]: true,
+    }));
+
+    try {
+      const blob = await getSupportingDocumentFile(document.id);
+      const url = URL.createObjectURL(blob);
+
+      setFiles(previous => ({
+        ...previous,
+        [document.id]: url,
+      }));
+
+      setErrors(previous => ({
+        ...previous,
+        [document.id]: '',
+      }));
+    } catch (error) {
+      setErrors(previous => ({
+        ...previous,
+        [document.id]:
+          error.message || 'Unable to load this document.',
+      }));
+    } finally {
+      setLoading(previous => ({
+        ...previous,
+        [document.id]: false,
+      }));
+    }
+  }
+
   return (
     <section className="panel">
       <div className="panel-heading">
         <div>
           <h2 className="panel-title">Supporting evidence</h2>
           <p className="panel-subtitle">
-            Supporting documents are retrieved separately from claim records.
+            Documents submitted with this claim.
           </p>
         </div>
       </div>
 
-      {claim.photos.length ? (
+      {documents.length > 0 ? (
         <div className="photo-grid">
-          {claim.photos.map(photo => (
-            <figure key={photo}>
-              <img src={`/assets/${photo}`} alt={photo} />
-              <figcaption>{photo}</figcaption>
+          {documents.map(document => (
+            <figure key={document.id}>
+              {files[document.id] ? (
+                <img
+                  src={files[document.id]}
+                  alt={`Supporting document ${document.id}`}
+                />
+              ) : (
+                <div className="evidence-placeholder">
+                  <span>
+                    {loading[document.id]
+                      ? 'Loading document...'
+                      : 'Document preview'}
+                  </span>
+
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={loading[document.id]}
+                    onClick={() => loadDocument(document)}
+                  >
+                    {loading[document.id] ? 'Loading...' : 'View document'}
+                  </button>
+                </div>
+              )}
+
+              <figcaption>
+                {(document.documentType || 'Supporting document')
+                  .replaceAll('_', ' ')}
+              </figcaption>
+
+              {errors[document.id] && (
+                <p className="field-hint">{errors[document.id]}</p>
+              )}
             </figure>
           ))}
         </div>
       ) : (
         <p className="panel-subtitle">
-          No supporting evidence is currently available in this view.
+          No supporting evidence has been uploaded.
         </p>
       )}
+    </section>
+  );
+}
+
+function DocumentWorkflowPanel({
+  customer,
+  documentRequests,
+  requestDescription,
+  setRequestDescription,
+  selectedFiles,
+  setSelectedFiles,
+  loading,
+  onRequest,
+  onUpload,
+}) {
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2 className="panel-title">Additional information</h2>
+          <p className="panel-subtitle">
+            Document requests and responses for this claim.
+          </p>
+        </div>
+      </div>
+
+      {!customer && (
+        <div className="document-request-form">
+          <label className="field">
+            <span>Request additional documents</span>
+            <textarea
+              rows={3}
+              value={requestDescription}
+              onChange={event => setRequestDescription(event.target.value)}
+              placeholder="Explain which documents the claimant needs to provide."
+            />
+          </label>
+
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={loading || !requestDescription.trim()}
+            onClick={onRequest}
+          >
+            {loading ? 'Sending...' : 'Request information'}
+          </button>
+        </div>
+      )}
+
+      <div className="document-request-list">
+        {documentRequests.length === 0 ? (
+          <p className="panel-subtitle">
+            No additional document requests have been made.
+          </p>
+        ) : (
+          documentRequests.map(item => (
+            <div className="document-request-item" key={item.id}>
+              <div className="document-request-header">
+                <strong>Request #{item.id}</strong>
+                <span className={`request-status ${item.status}`}>
+                  {item.status}
+                </span>
+              </div>
+
+              <p>{item.description}</p>
+
+              <small>
+                Requested: {new Date(item.created_at).toLocaleString()}
+              </small>
+
+              {item.fulfilled_at && (
+                <small>
+                  Fulfilled: {new Date(item.fulfilled_at).toLocaleString()}
+                </small>
+              )}
+
+              <p className="field-hint">
+                {item.documents?.length || 0} document(s) submitted
+              </p>
+
+              {customer && item.status === 'pending' && (
+                <div className="additional-upload">
+                  <label className="field">
+                    <span>Upload requested documents</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={event =>
+                        setSelectedFiles(previous => ({
+                          ...previous,
+                          [item.id]: event.target.files,
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={
+                      loading || !(selectedFiles[item.id]?.length)
+                    }
+                    onClick={() => onUpload(item.id)}
+                  >
+                    {loading ? 'Uploading...' : 'Submit documents'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
     </section>
   );
 }

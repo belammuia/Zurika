@@ -10,7 +10,7 @@ from .routing import assign_claim, NoAvailableOfficerError
 from django.core.exceptions import PermissionDenied
 from rest_framework.exceptions import ValidationError
 from apps.accounts.models import OfficerProfile
-from ..tasks import assign_pending_claims
+from ..tasks import assign_pending_claims, send_claim_rejection_email
 from apps.payments.services.payouts import create_payout
 
 
@@ -177,7 +177,6 @@ def review_claim(claim, officer, decision, reason):
             "This insurer is inactive."
         )
 
-    # Verify the officer belongs to this specific insurer.
     membership_exists = officer.insurer_memberships.filter(
         insurer_id=claim.insurer_id,
         role__in=["claims_officer", "senior_officer"],
@@ -229,8 +228,12 @@ def review_claim(claim, officer, decision, reason):
 
     transaction.on_commit(assign_pending_claims.delay)
 
-    return claim
+    if decision == Claim.Status.REJECTED:
+        transaction.on_commit(
+            lambda: send_claim_rejection_email.delay(claim.pk)
+        )
 
+    return claim
 def calculate_approved_amount(claim):
     limits = [
         cp.policy.coverage_limit

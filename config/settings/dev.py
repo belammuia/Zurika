@@ -3,7 +3,16 @@ from .base import *
 
 DEBUG = True
 ALLOWED_HOSTS = ["*"]
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+
+EMAIL_HOST = "mailpit"
+EMAIL_PORT = 1025
+
+EMAIL_USE_TLS = False
+EMAIL_USE_SSL = False
+
+DEFAULT_FROM_EMAIL = "Zurika <noreply@zurika.local>"
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 FAKE_PAYMENTS_ENABLED = True       
 FAKE_BANK_AUTO_SETTLE = True     
